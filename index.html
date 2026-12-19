@@ -301,11 +301,21 @@
         <label class="field">
           인식 단위
           <select id="psmSelect">
-            <option value="8" selected>숫자 1덩어리 (추천)</option>
+            <option value="11" selected>테두리 무시·숫자만 (추천)</option>
+            <option value="6">블록 전체</option>
             <option value="7">한 줄 텍스트</option>
+            <option value="8">숫자 1덩어리</option>
           </select>
         </label>
       </div>
+
+      <label class="field" style="margin-top:10px;">
+        AI 숫자 모델
+        <select id="modelSelect">
+          <option value="ssd_int" selected>7세그먼트 LCD 전용 AI (TP300·보일러 추천)</option>
+          <option value="eng">일반 인쇄 숫자 AI (eng)</option>
+        </select>
+      </label>
 
       <div class="slider-row">
         <span class="name">네모 가로</span>
@@ -379,6 +389,7 @@
     const boldSelect = document.getElementById('boldSelect');
     const intervalSelect = document.getElementById('intervalSelect');
     const psmSelect = document.getElementById('psmSelect');
+    const modelSelect = document.getElementById('modelSelect');
     const roiW = document.getElementById('roiW');
     const roiH = document.getElementById('roiH');
     const thresh = document.getElementById('thresh');
@@ -392,7 +403,8 @@
 
     let stream = null;
     let worker = null;
-    let lastPsm = '8';
+    let lastPsm = '11';
+    let lastModel = 'ssd_int';
     let running = false;
     let busy = false;
     let timer = null;
@@ -608,6 +620,31 @@
       return out;
     }
 
+    // Erase long straight bezel/frame lines (>52% width or height) so LCD borders never confuse OCR
+    function removeFrameLines(bin, w, h) {
+      const out = new Uint8Array(bin);
+      const minH = Math.floor(w * 0.50);
+      const minV = Math.floor(h * 0.52);
+      // Horizontal lines
+      for (let y = 0; y < h; y++) {
+        let dark = 0;
+        const off = y * w;
+        for (let x = 0; x < w; x++) if (bin[off + x] === 0) dark++;
+        if (dark >= minH) {
+          for (let x = 0; x < w; x++) out[off + x] = 255;
+        }
+      }
+      // Vertical lines
+      for (let x = 0; x < w; x++) {
+        let dark = 0;
+        for (let y = 0; y < h; y++) if (bin[y * w + x] === 0) dark++;
+        if (dark >= minV) {
+          for (let y = 0; y < h; y++) out[y * w + x] = 255;
+        }
+      }
+      return out;
+    }
+
     function thickenBlack(bin, w, h, passes) {
       let cur = bin;
       for (let p = 0; p < passes; p++) {
@@ -736,8 +773,9 @@
         }
       }
 
-      if (proc !== 'gray' && passes > 0) {
-        out = thickenBlack(out, iw, ih, passes);
+      if (proc !== 'gray') {
+        out = removeFrameLines(out, iw, ih);
+        if (passes > 0) out = thickenBlack(out, iw, ih, passes);
       }
 
       // Fill entire ocrCanvas with pure white border first
@@ -771,16 +809,31 @@
 
     async function ensureWorker() {
       const psm = psmSelect.value;
-      if (!worker) {
-        statusText.textContent = '숫자 인식 엔진 불러오는 중... (처음 한 번만)';
-        worker = await Tesseract.createWorker('eng');
+      const model = modelSelect.value;
+      if (worker && lastModel !== model) {
+        try { await worker.terminate(); } catch (e) {}
+        worker = null;
       }
-      if (!worker._init || lastPsm !== psm) {
+      if (!worker) {
+        statusText.textContent = model === 'ssd_int'
+          ? '7세그먼트 LCD 전용 AI 불러오는 중... (처음 1회)'
+          : '일반 숫자 AI 불러오는 중... (처음 1회)';
+        if (model === 'ssd_int') {
+          worker = await Tesseract.createWorker('ssd_int', 1, {
+            langPath: 'https://cdn.jsdelivr.net/gh/Shreeshrii/tessdata_ssd@master',
+            gzip: false
+          });
+        } else {
+          worker = await Tesseract.createWorker('eng');
+        }
+        lastModel = model;
+        lastPsm = '';
+      }
+      if (lastPsm !== psm) {
         await worker.setParameters({
           tessedit_char_whitelist: '0123456789.-',
           tessedit_pageseg_mode: psm
         });
-        worker._init = true;
         lastPsm = psm;
       }
       return worker;
