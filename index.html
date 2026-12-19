@@ -324,7 +324,8 @@
       </div>
 
       <div class="toggles">
-        <label><input id="invertChk" type="checkbox" /> 흑백 반전</label>
+        <label><input id="autoPolChk" type="checkbox" checked /> 자동 반전(항상 흰 바탕)</label>
+        <label><input id="invertChk" type="checkbox" /> 수동 반전</label>
         <label><input id="decimalChk" type="checkbox" /> 소수점 없이</label>
       </div>
     </div>
@@ -385,6 +386,7 @@
     const roiWVal = document.getElementById('roiWVal');
     const roiHVal = document.getElementById('roiHVal');
     const threshVal = document.getElementById('threshVal');
+    const autoPolChk = document.getElementById('autoPolChk');
     const invertChk = document.getElementById('invertChk');
     const decimalChk = document.getElementById('decimalChk');
 
@@ -630,7 +632,9 @@
       const vh = video.videoHeight;
       if (!vw || !vh) return false;
 
+      // Read REAL rendered geometry of both video & roiGuide so crop always matches visually
       const boxRect = video.getBoundingClientRect();
+      const guideRect = roiGuide.getBoundingClientRect();
       const boxAspect = boxRect.width / boxRect.height;
       const vidAspect = vw / vh;
       let visW = vw, visH = vh, offX = 0, offY = 0;
@@ -642,18 +646,35 @@
         offY = (vh - visH) / 2;
       }
 
-      const wFrac = Number(roiW.value) / 100;
-      const hFrac = Number(roiH.value) / 100;
-      const sw = visW * wFrac;
-      const sh = visH * hFrac;
-      const sx = offX + (visW - sw) / 2;
-      const sy = offY + (visH - sh) / 2;
+      const relX = (guideRect.left - boxRect.left) / boxRect.width;
+      const relY = (guideRect.top - boxRect.top) / boxRect.height;
+      const relW = guideRect.width / boxRect.width;
+      const relH = guideRect.height / boxRect.height;
+      const sx = Math.max(0, offX + visW * relX);
+      const sy = Math.max(0, offY + visH * relY);
+      const sw = Math.max(10, Math.min(vw - sx, visW * relW));
+      const sh = Math.max(10, Math.min(vh - sy, visH * relH));
 
-      const cw = ocrCanvas.width;
-      const ch = ocrCanvas.height;
-      const pad = 22; // Tesseract NEEDS generous white margin around digits
-      const iw = cw - pad * 2;
-      const ih = ch - pad * 2;
+      // Preserve TRUE aspect ratio (never squish digits horizontally or vertically!)
+      const rotSwap = (rotation === 90 || rotation === 270);
+      const cropAspect = rotSwap ? (sh / sw) : (sw / sh);
+      const maxW = 420, maxH = 190;
+      let iw, ih;
+      if (cropAspect >= maxW / maxH) {
+        iw = maxW;
+        ih = Math.max(40, Math.round(maxW / cropAspect));
+      } else {
+        ih = maxH;
+        iw = Math.max(40, Math.round(maxH * cropAspect));
+      }
+
+      const pad = 26;
+      const cw = iw + pad * 2;
+      const ch = ih + pad * 2;
+      if (ocrCanvas.width !== cw || ocrCanvas.height !== ch) {
+        ocrCanvas.width = cw;
+        ocrCanvas.height = ch;
+      }
       rawCanvas.width = iw;
       rawCanvas.height = ih;
 
@@ -662,7 +683,7 @@
       rawCtx.fillRect(0, 0, iw, ih);
       rawCtx.translate(iw / 2, ih / 2);
       rawCtx.rotate(rotation * Math.PI / 180);
-      if (rotation === 90 || rotation === 270) {
+      if (rotSwap) {
         rawCtx.drawImage(video, sx, sy, sw, sh, -ih / 2, -iw / 2, ih, iw);
       } else {
         rawCtx.drawImage(video, sx, sy, sw, sh, -iw / 2, -ih / 2, iw, ih);
@@ -687,24 +708,36 @@
 
       if (proc === 'adaptive') {
         out = applyAdaptiveThreshold(gray, iw, ih, 19, Number(thresh.value));
-        if (inv) for (let i = 0; i < out.length; i++) out[i] = 255 - out[i];
-        if (passes > 0) out = thickenBlack(out, iw, ih, passes);
       } else if (proc === 'gray') {
         const span = Math.max(1, maxG - minG);
         const boost = Number(thresh.value) / 50;
         for (let i = 0; i < gray.length; i++) {
           let norm = (gray[i] - minG) / span;
           norm = (norm - 0.5) * (1 + boost) + 0.5;
-          let v = Math.max(0, Math.min(255, Math.round(norm * 255)));
-          out[i] = inv ? 255 - v : v;
+          out[i] = Math.max(0, Math.min(255, Math.round(norm * 255)));
         }
       } else {
         const th = Number(thresh.value);
         for (let i = 0; i < gray.length; i++) {
-          let v = gray[i] >= th ? 255 : 0;
-          out[i] = inv ? 255 - v : v;
+          out[i] = gray[i] >= th ? 255 : 0;
         }
-        if (passes > 0) out = thickenBlack(out, iw, ih, passes);
+      }
+
+      if (inv) {
+        for (let i = 0; i < out.length; i++) out[i] = 255 - out[i];
+      }
+
+      // Auto-polarity: ensure background is WHITE and digits are BLACK for Tesseract
+      if (autoPolChk.checked && proc !== 'gray') {
+        let darkCount = 0;
+        for (let i = 0; i < out.length; i++) if (out[i] < 128) darkCount++;
+        if (darkCount > out.length * 0.52) {
+          for (let i = 0; i < out.length; i++) out[i] = 255 - out[i];
+        }
+      }
+
+      if (proc !== 'gray' && passes > 0) {
+        out = thickenBlack(out, iw, ih, passes);
       }
 
       // Fill entire ocrCanvas with pure white border first
