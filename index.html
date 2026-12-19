@@ -88,7 +88,7 @@
       transform: translate(-50%, -50%);
       border: 2.5px solid var(--accent);
       border-radius: 10px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.48);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
       pointer-events: none;
     }
     .roi-label {
@@ -96,7 +96,7 @@
       bottom: 8px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(0,0,0,0.68);
+      background: rgba(0,0,0,0.72);
       color: #e2e8f0;
       font-size: 12px;
       padding: 4px 10px;
@@ -118,7 +118,7 @@
       gap: 12px;
     }
     .temp-big {
-      font-size: 42px;
+      font-size: 40px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.03em;
@@ -139,8 +139,8 @@
       flex-shrink: 0;
     }
     #ocrCanvas {
-      width: 120px;
-      height: 54px;
+      width: 148px;
+      height: 62px;
       background: #000;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -170,8 +170,8 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 11px 12px;
-      font-size: 16px;
+      padding: 10px 11px;
+      font-size: 15px;
       font-weight: 600;
       outline: none;
     }
@@ -186,31 +186,37 @@
       font-size: 12px;
       color: var(--muted);
     }
-    .slider-row span.name { width: 66px; flex-shrink: 0; }
+    .slider-row span.name { width: 68px; flex-shrink: 0; }
     .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
-    .slider-row span.val { width: 34px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+    .slider-row span.val { width: 38px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 
     .toggles {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 14px;
-      margin-top: 10px;
+      gap: 10px 14px;
+      margin-top: 12px;
       font-size: 13px;
       color: var(--text);
     }
     .toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-    .toggles input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+    .toggles input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); }
 
     .btn-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
     button {
       border: none;
       border-radius: 12px;
-      padding: 14px 12px;
-      font-size: 15px;
+      padding: 13px 10px;
+      font-size: 14px;
       font-weight: 700;
       cursor: pointer;
       transition: transform 0.08s ease, opacity 0.15s ease;
@@ -239,6 +245,16 @@
       overflow-y: auto;
       line-height: 1.5;
     }
+    .tip {
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      margin-top: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.09);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
   </style>
 </head>
 <body>
@@ -250,8 +266,8 @@
 
     <div class="cam-box">
       <video id="video" playsinline autoplay muted></video>
-      <div id="roiGuide" class="roi-guide" style="width:58%; height:28%;"></div>
-      <div class="roi-label">파란 네모 안에 숫자만 맞춰 주세요</div>
+      <div id="roiGuide" class="roi-guide" style="width:62%; height:24%;"></div>
+      <div class="roi-label">회색 액정 안의 숫자만 맞춰 주세요</div>
     </div>
 
     <button id="alarmOffBtn" class="btn-alarm-off">🔕 알람 끄기</button>
@@ -260,12 +276,15 @@
       <div class="reading-row">
         <div>
           <div id="currentTemp" class="temp-big">--.-°C</div>
-          <div id="statusText" class="sub-info">카메라를 켜고 숫자를 맞춘 뒤 감시 시작을 눌러 주세요.</div>
+          <div id="statusText" class="sub-info">카메라를 켜고 숫자를 맞춘 뒤 [1회 테스트]로 확인해 보세요.</div>
         </div>
         <div class="preview-wrap">
-          <canvas id="ocrCanvas" width="240" height="108"></canvas>
-          <span class="preview-cap">인식용 흑백 화면</span>
+          <canvas id="ocrCanvas" width="380" height="144"></canvas>
+          <span class="preview-cap">인식용 보정 화면</span>
         </div>
+      </div>
+      <div class="tip">
+        💡 TP300 같은 회색 LCD는 <strong>LCD 자동 보정</strong> + <strong>숫자 굵게</strong>가 기본이에요. 각도를 살짝 기울여서 조명 반사를 피하고, 위 작은 화면에 숫자가 또렷이 보이면 잘 읽혀요.
       </div>
     </div>
 
@@ -286,50 +305,54 @@
 
       <div class="grid2" style="margin-top:10px;">
         <label class="field">
-          감지 간격 (초)
-          <select id="intervalSelect">
-            <option value="1500">1.5초</option>
-            <option value="2500" selected>2.5초</option>
-            <option value="4000">4초</option>
+          인식 보정 방식
+          <select id="procSelect">
+            <option value="adaptive" selected>LCD 자동 보정 (추천)</option>
+            <option value="gray">그레이 명암 강조</option>
+            <option value="simple">단순 흑백</option>
           </select>
         </label>
         <label class="field">
-          오인식 방지
-          <select id="hitsSelect">
-            <option value="1">1회 즉시</option>
-            <option value="2" selected>2회 연속</option>
-            <option value="3">3회 연속</option>
+          감지 간격 / 연속
+          <select id="intervalSelect">
+            <option value="2000|2" selected>2초 · 2회 연속</option>
+            <option value="1500|1">1.5초 · 1회 즉시</option>
+            <option value="2500|3">2.5초 · 3회 연속</option>
+            <option value="4000|2">4초 · 2회 연속</option>
           </select>
         </label>
       </div>
 
       <div class="slider-row">
         <span class="name">네모 가로</span>
-        <input id="roiW" type="range" min="25" max="90" value="58" />
-        <span id="roiWVal" class="val">58%</span>
+        <input id="roiW" type="range" min="25" max="92" value="62" />
+        <span id="roiWVal" class="val">62%</span>
       </div>
       <div class="slider-row">
         <span class="name">네모 세로</span>
-        <input id="roiH" type="range" min="14" max="60" value="28" />
-        <span id="roiHVal" class="val">28%</span>
+        <input id="roiH" type="range" min="12" max="60" value="24" />
+        <span id="roiHVal" class="val">24%</span>
       </div>
       <div class="slider-row">
-        <span class="name">흑백 기준</span>
-        <input id="thresh" type="range" min="40" max="220" value="130" />
-        <span id="threshVal" class="val">130</span>
+        <span id="threshName" class="name">LCD 민감도</span>
+        <input id="thresh" type="range" min="2" max="35" value="10" />
+        <span id="threshVal" class="val">10</span>
       </div>
 
       <div class="toggles">
-        <label><input id="invertChk" type="checkbox" /> 흑백 반전 (흰 숫자)</label>
-        <label><input id="decimalChk" type="checkbox" /> 소수점 없이 읽기</label>
+        <label><input id="boldChk" type="checkbox" checked /> 숫자 굵게</label>
+        <label><input id="invertChk" type="checkbox" /> 흑백 반전</label>
+        <label><input id="decimalChk" type="checkbox" /> 소수점 없이</label>
       </div>
     </div>
 
-    <div class="btn-row">
-      <button id="camBtn" class="btn-primary">📷 카메라 켜기</button>
-      <button id="testBtn" class="btn-test">🔔 소리 테스트</button>
+    <div class="btn-row-3">
+      <button id="camBtn" class="btn-primary">📷 카메라</button>
+      <button id="rotBtn" class="btn-test">↻ 회전 0°</button>
+      <button id="testBtn" class="btn-test">🔔 소리</button>
     </div>
-    <div class="btn-row">
+    <div class="btn-row-3">
+      <button id="onceBtn" class="btn-test" disabled>🔍 1회 테스트</button>
       <button id="startBtn" class="btn-start" disabled>▶ 감시 시작</button>
       <button id="stopBtn" class="btn-stop" disabled>■ 정지</button>
     </div>
@@ -340,10 +363,14 @@
     </div>
   </div>
 
+  <canvas id="rawCanvas" style="display:none;"></canvas>
+
   <script>
     const video = document.getElementById('video');
     const ocrCanvas = document.getElementById('ocrCanvas');
     const ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
+    const rawCanvas = document.getElementById('rawCanvas');
+    const rawCtx = rawCanvas.getContext('2d', { willReadFrequently: true });
     const roiGuide = document.getElementById('roiGuide');
     const statusBadge = document.getElementById('statusBadge');
     const currentTempEl = document.getElementById('currentTemp');
@@ -351,21 +378,25 @@
     const logBox = document.getElementById('logBox');
 
     const camBtn = document.getElementById('camBtn');
+    const rotBtn = document.getElementById('rotBtn');
     const testBtn = document.getElementById('testBtn');
+    const onceBtn = document.getElementById('onceBtn');
     const startBtn = document.getElementById('startBtn');
     const stopBtn = document.getElementById('stopBtn');
     const alarmOffBtn = document.getElementById('alarmOffBtn');
 
     const targetInput = document.getElementById('targetInput');
     const modeSelect = document.getElementById('modeSelect');
+    const procSelect = document.getElementById('procSelect');
     const intervalSelect = document.getElementById('intervalSelect');
-    const hitsSelect = document.getElementById('hitsSelect');
     const roiW = document.getElementById('roiW');
     const roiH = document.getElementById('roiH');
     const thresh = document.getElementById('thresh');
+    const threshName = document.getElementById('threshName');
     const roiWVal = document.getElementById('roiWVal');
     const roiHVal = document.getElementById('roiHVal');
     const threshVal = document.getElementById('threshVal');
+    const boldChk = document.getElementById('boldChk');
     const invertChk = document.getElementById('invertChk');
     const decimalChk = document.getElementById('decimalChk');
 
@@ -378,6 +409,7 @@
     let audioCtx = null;
     let wakeLock = null;
     let hitCount = 0;
+    let rotation = 0; // 0, 90, 180, 270
     const logs = [];
 
     function addLog(msg) {
@@ -385,6 +417,23 @@
       logs.unshift(`[${t}] ${msg}`);
       if (logs.length > 20) logs.pop();
       logBox.innerHTML = logs.join('<br>');
+    }
+
+    function syncThreshSlider() {
+      if (procSelect.value === 'adaptive') {
+        threshName.textContent = 'LCD 민감도';
+        thresh.min = 2; thresh.max = 35;
+        if (Number(thresh.value) > 35) thresh.value = 10;
+      } else if (procSelect.value === 'gray') {
+        threshName.textContent = '명암 강도';
+        thresh.min = 10; thresh.max = 100;
+        if (Number(thresh.value) < 10) thresh.value = 60;
+      } else {
+        threshName.textContent = '흑백 기준';
+        thresh.min = 40; thresh.max = 220;
+        if (Number(thresh.value) < 40) thresh.value = 125;
+      }
+      threshVal.textContent = thresh.value;
     }
 
     function updateRoi() {
@@ -397,6 +446,13 @@
     roiW.addEventListener('input', updateRoi);
     roiH.addEventListener('input', updateRoi);
     thresh.addEventListener('input', updateRoi);
+    procSelect.addEventListener('change', syncThreshSlider);
+
+    rotBtn.addEventListener('click', () => {
+      rotation = (rotation + 90) % 360;
+      rotBtn.textContent = `↻ 회전 ${rotation}°`;
+      addLog(`보정 화면 ${rotation}° 회전`);
+    });
 
     function ensureAudio() {
       if (!audioCtx) {
@@ -448,20 +504,11 @@
       document.body.classList.remove('alarm-on');
       currentTempEl.classList.remove('hit');
       hitCount = 0;
-      if (running) {
-        statusBadge.textContent = '감시 중';
-        statusBadge.className = 'badge live';
-      } else {
-        statusBadge.textContent = '대기 중';
-        statusBadge.className = 'badge';
-      }
+      statusBadge.textContent = running ? '감시 중' : '대기 중';
+      statusBadge.className = running ? 'badge live' : 'badge';
     }
 
-    alarmOffBtn.addEventListener('click', () => {
-      stopAlarm();
-      addLog('알람 끔');
-    });
-
+    alarmOffBtn.addEventListener('click', () => { stopAlarm(); addLog('알람 끔'); });
     testBtn.addEventListener('click', () => {
       ensureAudio();
       beep(880, 0.15, 0.3);
@@ -471,30 +518,27 @@
 
     async function requestWakeLock() {
       try {
-        if ('wakeLock' in navigator) {
-          wakeLock = await navigator.wakeLock.request('screen');
-        }
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
       } catch (e) {}
     }
 
     camBtn.addEventListener('click', async () => {
       ensureAudio();
       try {
-        if (stream) {
-          stream.getTracks().forEach(t => t.stop());
-        }
+        if (stream) stream.getTracks().forEach(t => t.stop());
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 960 }
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
           },
           audio: false
         });
         video.srcObject = stream;
         await video.play();
+        onceBtn.disabled = false;
         startBtn.disabled = false;
-        statusText.textContent = '파란 네모 안에 온도 숫자를 맞추고 감시 시작을 눌러 주세요.';
+        statusText.textContent = '회색 액정 숫자를 파란 네모에 맞추고 [1회 테스트] 눌러 보세요.';
         addLog('카메라 켜짐');
         requestWakeLock();
       } catch (err) {
@@ -503,12 +547,59 @@
       }
     });
 
+    // Integral-image adaptive threshold (great for reflective gray TP300 LCDs)
+    function applyAdaptiveThreshold(gray, w, h, radius, offsetC) {
+      const stride = w + 1;
+      const integral = new Uint32Array(stride * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0;
+        const rowOff = (y + 1) * stride;
+        const prevOff = y * stride;
+        for (let x = 0; x < w; x++) {
+          rowSum += gray[y * w + x];
+          integral[rowOff + x + 1] = integral[prevOff + x + 1] + rowSum;
+        }
+      }
+      const out = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - radius);
+        const y1 = Math.min(h - 1, y + radius);
+        for (let x = 0; x < w; x++) {
+          const x0 = Math.max(0, x - radius);
+          const x1 = Math.min(w - 1, x + radius);
+          const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+          const sum = integral[(y1 + 1) * stride + (x1 + 1)]
+                    - integral[y0 * stride + (x1 + 1)]
+                    - integral[(y1 + 1) * stride + x0]
+                    + integral[y0 * stride + x0];
+          const mean = sum / area;
+          out[y * w + x] = gray[y * w + x] < (mean - offsetC) ? 0 : 255;
+        }
+      }
+      return out;
+    }
+
+    // Thicken dark strokes (1px erosion on white background) to bridge 7-seg gaps
+    function thickenBlack(bin, w, h) {
+      const out = new Uint8Array(bin.length);
+      out.fill(255);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          if (bin[idx] === 0 || bin[idx - 1] === 0 || bin[idx + 1] === 0 ||
+              bin[idx - w] === 0 || bin[idx + w] === 0) {
+            out[idx] = 0;
+          }
+        }
+      }
+      return out;
+    }
+
     function capturePreprocessed() {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh) return false;
 
-      // Mirror object-fit: cover mapping from container to video
       const boxRect = video.getBoundingClientRect();
       const boxAspect = boxRect.width / boxRect.height;
       const vidAspect = vw / vh;
@@ -530,20 +621,76 @@
 
       const cw = ocrCanvas.width;
       const ch = ocrCanvas.height;
-      ocrCtx.drawImage(video, sx, sy, sw, sh, 0, 0, cw, ch);
+      rawCanvas.width = cw;
+      rawCanvas.height = ch;
 
-      const img = ocrCtx.getImageData(0, 0, cw, ch);
-      const d = img.data;
-      const th = Number(thresh.value);
-      const inv = invertChk.checked;
-      for (let i = 0; i < d.length; i += 4) {
-        const gray = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114;
-        let v = gray >= th ? 255 : 0;
-        if (inv) v = 255 - v;
-        d[i] = d[i+1] = d[i+2] = v;
-        d[i+3] = 255;
+      // Draw rotated ROI onto rawCanvas
+      rawCtx.save();
+      rawCtx.fillStyle = '#808080';
+      rawCtx.fillRect(0, 0, cw, ch);
+      rawCtx.translate(cw / 2, ch / 2);
+      rawCtx.rotate(rotation * Math.PI / 180);
+      if (rotation === 90 || rotation === 270) {
+        rawCtx.drawImage(video, sx, sy, sw, sh, -ch / 2, -cw / 2, ch, cw);
+      } else {
+        rawCtx.drawImage(video, sx, sy, sw, sh, -cw / 2, -ch / 2, cw, ch);
       }
-      ocrCtx.putImageData(img, 0, 0);
+      rawCtx.restore();
+
+      const img = rawCtx.getImageData(0, 0, cw, ch);
+      const d = img.data;
+      const gray = new Uint8Array(cw * ch);
+      let minG = 255, maxG = 0;
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const g = Math.round(d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114);
+        gray[p] = g;
+        if (g < minG) minG = g;
+        if (g > maxG) maxG = g;
+      }
+
+      const proc = procSelect.value;
+      const inv = invertChk.checked;
+      let out = new Uint8Array(cw * ch);
+
+      if (proc === 'adaptive') {
+        // Local mean window ~17px radius handles uneven glare across TP300 LCD
+        const offsetC = Number(thresh.value);
+        out = applyAdaptiveThreshold(gray, cw, ch, 17, offsetC);
+        if (inv) {
+          for (let i = 0; i < out.length; i++) out[i] = 255 - out[i];
+        }
+        if (boldChk.checked) {
+          out = thickenBlack(out, cw, ch);
+        }
+      } else if (proc === 'gray') {
+        // Contrast stretch only (no harsh binary threshold)
+        const span = Math.max(1, maxG - minG);
+        const boost = Number(thresh.value) / 50; // 0.2 ~ 2.0
+        for (let i = 0; i < gray.length; i++) {
+          let norm = (gray[i] - minG) / span; // 0..1
+          norm = (norm - 0.5) * (1 + boost) + 0.5;
+          let v = Math.max(0, Math.min(255, Math.round(norm * 255)));
+          out[i] = inv ? 255 - v : v;
+        }
+      } else {
+        const th = Number(thresh.value);
+        for (let i = 0; i < gray.length; i++) {
+          let v = gray[i] >= th ? 255 : 0;
+          out[i] = inv ? 255 - v : v;
+        }
+        if (boldChk.checked) {
+          out = thickenBlack(out, cw, ch);
+        }
+      }
+
+      const outImg = ocrCtx.createImageData(cw, ch);
+      const od = outImg.data;
+      for (let i = 0, p = 0; p < out.length; i += 4, p++) {
+        const v = out[p];
+        od[i] = od[i+1] = od[i+2] = v;
+        od[i+3] = 255;
+      }
+      ocrCtx.putImageData(outImg, 0, 0);
       return true;
     }
 
@@ -572,8 +719,9 @@
       return worker;
     }
 
-    async function scanOnce() {
-      if (!running || busy || !stream) return;
+    async function scanOnce(isManualTest = false) {
+      if (busy || !stream) return;
+      if (!isManualTest && !running) return;
       if (!capturePreprocessed()) return;
       busy = true;
       try {
@@ -582,26 +730,31 @@
         const raw = (data.text || '').trim();
         const temp = parseTemp(raw);
         if (temp === null) {
-          statusText.textContent = `인식 대기 중 (원본: "${raw || '없음'}") — 흑백 기준을 조절해 보세요.`;
-          hitCount = 0;
+          statusText.textContent = `인식 실패 (원본: "${raw || '없음'}") — LCD 민감도나 각도를 조절해 보세요.`;
+          if (!isManualTest) hitCount = 0;
+          if (isManualTest) addLog(`테스트 실패 (원본: "${raw || '없음'}")`);
         } else {
           currentTempEl.textContent = `${temp.toFixed(decimalChk.checked ? 0 : 1)}°C`;
-          const target = parseFloat(targetInput.value);
-          const mode = modeSelect.value;
-          const matched = mode === 'gte' ? temp >= target : temp <= target;
-          const need = Number(hitsSelect.value);
-
-          if (matched) {
-            hitCount++;
-            statusText.textContent = `조건 일치 ${hitCount}/${need}회 (원본: "${raw}")`;
-            addLog(`${temp}°C (일치 ${hitCount}/${need})`);
-            if (hitCount >= need) {
-              triggerAlarm(temp);
-            }
+          if (isManualTest) {
+            statusText.textContent = `테스트 성공! 인식값 ${temp}°C (원본: "${raw}")`;
+            addLog(`테스트 인식: ${temp}°C (원본: "${raw}")`);
           } else {
-            hitCount = 0;
-            statusText.textContent = `감시 중 · 목표 ${target}°C ${mode === 'gte' ? '이상' : '이하'} (원본: "${raw}")`;
-            addLog(`${temp}°C`);
+            const [, needStr] = intervalSelect.value.split('|');
+            const need = Number(needStr);
+            const target = parseFloat(targetInput.value);
+            const mode = modeSelect.value;
+            const matched = mode === 'gte' ? temp >= target : temp <= target;
+
+            if (matched) {
+              hitCount++;
+              statusText.textContent = `조건 일치 ${hitCount}/${need}회 (원본: "${raw}")`;
+              addLog(`${temp}°C (일치 ${hitCount}/${need})`);
+              if (hitCount >= need) triggerAlarm(temp);
+            } else {
+              hitCount = 0;
+              statusText.textContent = `감시 중 · 목표 ${target}°C ${mode === 'gte' ? '이상' : '이하'} (원본: "${raw}")`;
+              addLog(`${temp}°C`);
+            }
           }
         }
       } catch (e) {
@@ -611,14 +764,16 @@
       }
     }
 
-    // Preview loop so user can tune ROI & threshold BEFORE pressing Start
+    // Live preview loop so user can tune ROI, rotation, & mode before starting
     setInterval(() => {
       if (stream && !busy) capturePreprocessed();
-    }, 300);
+    }, 280);
+
+    onceBtn.addEventListener('click', () => scanOnce(true));
 
     startBtn.addEventListener('click', async () => {
       ensureAudio();
-      beep(660, 0.06, 0.05); // unlock audio on iOS
+      beep(660, 0.06, 0.05);
       running = true;
       hitCount = 0;
       startBtn.disabled = true;
@@ -626,9 +781,10 @@
       statusBadge.textContent = '감시 중';
       statusBadge.className = 'badge live';
       await requestWakeLock();
+      const [msStr] = intervalSelect.value.split('|');
       addLog(`감시 시작 (목표 ${targetInput.value}°C ${modeSelect.value === 'gte' ? '이상' : '이하'})`);
-      await scanOnce();
-      timer = setInterval(scanOnce, Number(intervalSelect.value));
+      await scanOnce(false);
+      timer = setInterval(() => scanOnce(false), Number(msStr));
     });
 
     stopBtn.addEventListener('click', () => {
