@@ -296,8 +296,9 @@
           <label class="field">
             Gemini 모델
             <select id="geminiModelSelect">
-              <option value="gemini-2.5-flash" selected>2.5 Flash (추천·정확)</option>
-              <option value="gemini-2.5-flash-lite">2.5 Flash Lite (빠름·절약)</option>
+              <option value="gemini-3.5-flash-lite" selected>3.5 Flash Lite (추천·신규 키용)</option>
+              <option value="gemini-3.5-flash">3.5 Flash (고정확)</option>
+              <option value="gemini-2.5-flash-lite">2.5 Flash Lite (구버전)</option>
             </select>
           </label>
           <label class="field">
@@ -472,7 +473,12 @@
       const savedKey = localStorage.getItem('temp_alarm_gemini_key');
       if (savedKey) apiKeyInput.value = savedKey;
       const savedModel = localStorage.getItem('temp_alarm_gemini_model');
-      if (savedModel) geminiModelSelect.value = savedModel;
+      if (savedModel && savedModel !== 'gemini-2.5-flash' && Array.from(geminiModelSelect.options).some(o => o.value === savedModel)) {
+        geminiModelSelect.value = savedModel;
+      } else {
+        geminiModelSelect.value = 'gemini-3.5-flash-lite';
+        localStorage.setItem('temp_alarm_gemini_model', 'gemini-3.5-flash-lite');
+      }
     } catch (e) {}
     apiKeyInput.addEventListener('input', () => {
       try { localStorage.setItem('temp_alarm_gemini_key', apiKeyInput.value.trim()); } catch (e) {}
