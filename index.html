@@ -315,6 +315,14 @@
           무료 키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">aistudio.google.com/apikey</a> → <b>Create API key</b> 복사<br/>
           ※ 키는 GitHub에 올라가지 않고 이 기기 브라우저에만 저장돼요.
         </div>
+        <div class="toggles" style="margin-top:9px; font-size:12px;">
+          <label><input id="offAlertChk" type="checkbox" checked /> 온도계 꺼짐·안 보임 알림</label>
+          <select id="offMissSelect" style="width:auto; padding:5px 8px; font-size:12px;">
+            <option value="2" selected>2회 연속</option>
+            <option value="3">3회 연속</option>
+            <option value="1">1회 즉시</option>
+          </select>
+        </div>
       </div>
 
       <div class="grid2">
@@ -432,6 +440,8 @@
     const apiKeyInput = document.getElementById('apiKeyInput');
     const geminiModelSelect = document.getElementById('geminiModelSelect');
     const aiIntervalSelect = document.getElementById('aiIntervalSelect');
+    const offAlertChk = document.getElementById('offAlertChk');
+    const offMissSelect = document.getElementById('offMissSelect');
     const statusBadge = document.getElementById('statusBadge');
     const currentTempEl = document.getElementById('currentTemp');
     const rawPill = document.getElementById('rawPill');
@@ -520,6 +530,7 @@
     let audioCtx = null;
     let wakeLock = null;
     let hitCount = 0;
+    let missCount = 0;
     let rotation = 0;
     const logs = [];
 
@@ -599,14 +610,14 @@
       });
     }
 
-    function triggerAlarm(temp) {
+    function triggerAlarm(message, badgeText = '알람!') {
       if (alarmTimer) return;
       document.body.classList.add('alarm-on');
-      statusBadge.textContent = '알람!';
+      statusBadge.textContent = badgeText;
       statusBadge.className = 'badge alarm';
       currentTempEl.classList.add('hit');
-      statusText.textContent = `목표 도달! (${temp}°C)`;
-      addLog(`🚨 알람 울림! 인식값 ${temp}°C`);
+      statusText.textContent = message;
+      addLog(`🚨 ${message}`);
 
       playOneAlarmBeep();
       alarmTimer = setInterval(() => {
@@ -621,6 +632,7 @@
       document.body.classList.remove('alarm-on');
       currentTempEl.classList.remove('hit');
       hitCount = 0;
+      missCount = 0;
       statusBadge.textContent = running ? '감시 중' : '대기 중';
       statusBadge.className = running ? 'badge live' : 'badge';
     }
@@ -1036,12 +1048,29 @@
         rawPill.textContent = `원본: ${raw || '없음'}`;
         const temp = (raw.toUpperCase().includes('NONE')) ? null : parseTemp(raw);
         if (temp === null) {
-          statusText.textContent = isAI
-            ? `인식 실패 — 온도계 숫자가 화면에 보이게 해 주세요.`
-            : `인식 실패 — 흰 바탕 위 검정 숫자가 선명한지 확인해 주세요.`;
-          if (!isManualTest) hitCount = 0;
-          if (isManualTest) addLog(`테스트 실패 (원본: "${raw || '없음'}")`);
+          if (!isManualTest) {
+            hitCount = 0;
+            missCount++;
+            const offNeed = Number(offMissSelect?.value || 2);
+            if (offAlertChk?.checked) {
+              statusText.textContent = `온도계 안 보임/꺼짐 의심 (${missCount}/${offNeed}회)`;
+              addLog(`미인식 ${missCount}/${offNeed} (원본: "${raw || '없음'}")`);
+              if (missCount >= offNeed) {
+                currentTempEl.textContent = 'OFF?';
+                triggerAlarm('온도계가 꺼졌거나 화면에서 안 보여요!', '꺼짐!');
+              }
+            } else {
+              statusText.textContent = `인식 실패 — 온도계 숫자가 화면에 보이게 해 주세요.`;
+              addLog(`미인식 (원본: "${raw || '없음'}")`);
+            }
+          } else {
+            statusText.textContent = isAI
+              ? `인식 실패 — 온도계 숫자가 화면에 보이게 해 주세요.`
+              : `인식 실패 — 흰 바탕 위 검정 숫자가 선명한지 확인해 주세요.`;
+            addLog(`테스트 실패 (원본: "${raw || '없음'}")`);
+          }
         } else {
+          missCount = 0;
           currentTempEl.textContent = `${temp.toFixed(decimalChk.checked ? 0 : 1)}°C`;
           if (isManualTest) {
             statusText.textContent = `${isAI ? 'AI 비전' : '테스트'} 인식: ${temp}°C`;
@@ -1058,7 +1087,7 @@
               hitCount++;
               statusText.textContent = `조건 일치 ${hitCount}/${need}회`;
               addLog(`${temp}°C (일치 ${hitCount}/${need})`);
-              if (hitCount >= need) triggerAlarm(temp);
+              if (hitCount >= need) triggerAlarm(`목표 도달! (${temp}°C)`, '알람!');
             } else {
               hitCount = 0;
               statusText.textContent = `감시 중 · 목표 ${target}°C ${mode === 'gte' ? '이상' : '이하'}`;
@@ -1088,6 +1117,7 @@
 
       running = true;
       hitCount = 0;
+      missCount = 0;
       startBtn.disabled = true;
       stopBtn.disabled = false;
       statusBadge.textContent = '감시 중';
