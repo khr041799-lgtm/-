@@ -239,10 +239,10 @@
     <div class="cam-box">
       <video id="video" playsinline autoplay muted></video>
       <div id="roiGuide" class="roi-guide" style="width:62%; height:24%;"></div>
-      <div class="roi-label">확대해서 회색 액정만 네모 안에 넣어 주세요</div>
+      <div id="roiLabel" class="roi-label">확대해서 회색 액정만 네모 안에 넣어 주세요</div>
     </div>
 
-    <div class="card" style="padding:10px 13px;">
+    <div id="camSlidersCard" class="card" style="padding:10px 13px;">
       <div class="slider-row" style="margin-top:0;">
         <span class="name">카메라 확대</span>
         <input id="zoomRange" type="range" min="1.0" max="5.0" step="0.1" value="1.0" />
@@ -274,10 +274,48 @@
       </div>
       <div id="statusText" class="sub-info">카메라 켜고 숫자가 아래 흰 바탕에 또렷한 검정으로 보이게 맞춘 뒤 [1회 테스트] 눌러 보세요.</div>
       <canvas id="ocrCanvas" width="460" height="190"></canvas>
-      <div class="preview-cap">▲ 실제 AI가 읽는 화면 (여백 포함 · 검정 숫자가 선명해야 잘 읽혀요)</div>
+      <div id="previewCap" class="preview-cap">▲ 실제 AI가 읽는 화면 (여백 포함 · 검정 숫자가 선명해야 잘 읽혀요)</div>
     </div>
 
     <div class="card">
+      <label class="field" style="margin-bottom:10px;">
+        인식 엔진
+        <select id="engineSelect">
+          <option value="gemini" selected>🤖 AI 비전 (Gemini · 기울기/확대 필요 없음)</option>
+          <option value="ocr">⚡ 기본 OCR (무료 · 키 없음 · 수동 맞춤)</option>
+        </select>
+      </label>
+
+      <div id="geminiBox" style="background:#0d111a; border:1px solid var(--border); border-radius:12px; padding:11px; margin-bottom:10px;">
+        <label class="field">
+          Gemini API 키 (이 폰 Safari에만 저장됨)
+          <input id="apiKeyInput" type="password" placeholder="AIza... 로 시작하는 키 붙여넣기" autocomplete="off"
+                 style="width:100%; background:#161a24; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px; font-size:14px; font-weight:500; outline:none;" />
+        </label>
+        <div class="grid2" style="margin-top:8px;">
+          <label class="field">
+            Gemini 모델
+            <select id="geminiModelSelect">
+              <option value="gemini-2.5-flash" selected>2.5 Flash (추천·정확)</option>
+              <option value="gemini-2.5-flash-lite">2.5 Flash Lite (빠름·절약)</option>
+            </select>
+          </label>
+          <label class="field">
+            AI 확인 간격
+            <select id="aiIntervalSelect">
+              <option value="5000|1">5초 · 1회 즉시</option>
+              <option value="10000|1" selected>10초 · 1회 즉시 (추천)</option>
+              <option value="15000|1">15초 · 1회 즉시</option>
+              <option value="30000|1">30초 · 1회 즉시</option>
+            </select>
+          </label>
+        </div>
+        <div style="font-size:11px; color:var(--muted); margin-top:7px; line-height:1.45;">
+          무료 키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">aistudio.google.com/apikey</a> → <b>Create API key</b> 복사<br/>
+          ※ 키는 GitHub에 올라가지 않고 이 기기 브라우저에만 저장돼요.
+        </div>
+      </div>
+
       <div class="grid2">
         <label class="field">
           목표 온도 (°C)
@@ -292,6 +330,7 @@
         </label>
       </div>
 
+      <div id="ocrSettingsBox">
       <div class="grid2" style="margin-top:10px;">
         <label class="field">
           인식 보정 방식
@@ -351,6 +390,7 @@
         <label><input id="invertChk" type="checkbox" /> 수동 반전</label>
         <label><input id="decimalChk" type="checkbox" /> 소수점 없이</label>
       </div>
+      </div>
     </div>
 
     <div class="btn-row-3">
@@ -382,6 +422,15 @@
     const alarmAudio = document.getElementById('alarmAudio');
 
     const roiGuide = document.getElementById('roiGuide');
+    const roiLabel = document.getElementById('roiLabel');
+    const camSlidersCard = document.getElementById('camSlidersCard');
+    const previewCap = document.getElementById('previewCap');
+    const engineSelect = document.getElementById('engineSelect');
+    const geminiBox = document.getElementById('geminiBox');
+    const ocrSettingsBox = document.getElementById('ocrSettingsBox');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const geminiModelSelect = document.getElementById('geminiModelSelect');
+    const aiIntervalSelect = document.getElementById('aiIntervalSelect');
     const statusBadge = document.getElementById('statusBadge');
     const currentTempEl = document.getElementById('currentTemp');
     const rawPill = document.getElementById('rawPill');
@@ -417,6 +466,42 @@
     const autoPolChk = document.getElementById('autoPolChk');
     const invertChk = document.getElementById('invertChk');
     const decimalChk = document.getElementById('decimalChk');
+
+    // Load saved Gemini key locally (never uploaded to GitHub)
+    try {
+      const savedKey = localStorage.getItem('temp_alarm_gemini_key');
+      if (savedKey) apiKeyInput.value = savedKey;
+      const savedModel = localStorage.getItem('temp_alarm_gemini_model');
+      if (savedModel) geminiModelSelect.value = savedModel;
+    } catch (e) {}
+    apiKeyInput.addEventListener('input', () => {
+      try { localStorage.setItem('temp_alarm_gemini_key', apiKeyInput.value.trim()); } catch (e) {}
+    });
+    geminiModelSelect.addEventListener('change', () => {
+      try { localStorage.setItem('temp_alarm_gemini_model', geminiModelSelect.value); } catch (e) {}
+    });
+
+    function syncEngineUI() {
+      const isAI = engineSelect.value === 'gemini';
+      geminiBox.style.display = isAI ? 'block' : 'none';
+      ocrSettingsBox.style.display = isAI ? 'none' : 'block';
+      camSlidersCard.style.display = isAI ? 'none' : 'block';
+      roiGuide.style.display = isAI ? 'none' : 'block';
+      ocrCanvas.style.display = isAI ? 'none' : 'block';
+      previewCap.style.display = isAI ? 'none' : 'block';
+      rotBtn.style.display = isAI ? 'none' : 'block';
+      roiLabel.textContent = isAI
+        ? '기울어져도 OK! 온도계가 화면 안에만 보이면 AI가 읽어요'
+        : '확대해서 회색 액정만 네모 안에 넣어 주세요';
+      video.style.transform = isAI ? 'none' : `scale(${Number(zoomRange.value)})`;
+      if (isAI && !apiKeyInput.value.trim()) {
+        statusText.textContent = '아래 Gemini API 키를 한 번만 붙여 넣고 [1회 테스트] 눌러 보세요.';
+      } else if (isAI) {
+        statusText.textContent = 'AI 비전 모드 준비 완료! 온도계만 보이면 [1회 테스트] 눌러 보세요.';
+      }
+    }
+    engineSelect.addEventListener('change', syncEngineUI);
+    syncEngineUI();
 
     let stream = null;
     let worker = null;
@@ -878,28 +963,86 @@
       return worker;
     }
 
+    function captureFrameDataUrl() {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(vw, vh));
+      const tw = Math.round(vw * scale);
+      const th = Math.round(vh * scale);
+      rawCanvas.width = tw;
+      rawCanvas.height = th;
+      rawCtx.drawImage(video, 0, 0, tw, th);
+      return rawCanvas.toDataURL('image/jpeg', 0.78).split(',')[1];
+    }
+
+    async function readTempWithGemini(base64Jpeg) {
+      const key = apiKeyInput.value.trim();
+      if (!key) throw new Error('Gemini API 키를 먼저 입력해 주세요.');
+      const model = geminiModelSelect.value;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+      const body = {
+        contents: [{
+          parts: [
+            { text: 'Read the exact temperature number currently shown on the digital thermometer LCD screen in this photo. The thermometer may be tilted or far away. Ignore buttons, stickers, room background, and reflections. Reply with ONLY the numeric value (e.g. 72.6 or 19.4 or 25). If no thermometer reading is clearly visible, reply NONE.' },
+            { inline_data: { mime_type: 'image/jpeg', data: base64Jpeg } }
+          ]
+        }],
+        generationConfig: { temperature: 0, maxOutputTokens: 20 }
+      };
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const err = await res.json();
+          if (err.error && err.error.message) msg = err.error.message;
+        } catch (e) {}
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      const text = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      return text;
+    }
+
     async function scanOnce(isManualTest = false) {
       if (busy || !stream) return;
       if (!isManualTest && !running) return;
-      if (!capturePreprocessed()) return;
+      const isAI = engineSelect.value === 'gemini';
+      if (!isAI && !capturePreprocessed()) return;
       busy = true;
       try {
-        const w = await ensureWorker();
-        const { data } = await w.recognize(ocrCanvas);
-        const raw = (data.text || '').trim();
+        let raw = '';
+        if (isAI) {
+          statusText.textContent = 'AI가 사진에서 숫자 읽는 중...';
+          const b64 = captureFrameDataUrl();
+          if (!b64) return;
+          raw = await readTempWithGemini(b64);
+        } else {
+          const w = await ensureWorker();
+          const { data } = await w.recognize(ocrCanvas);
+          raw = (data.text || '').trim();
+        }
         rawPill.textContent = `원본: ${raw || '없음'}`;
-        const temp = parseTemp(raw);
+        const temp = (raw.toUpperCase().includes('NONE')) ? null : parseTemp(raw);
         if (temp === null) {
-          statusText.textContent = `인식 실패 — 흰 바탕 위 검정 숫자가 선명한지 확인해 주세요.`;
+          statusText.textContent = isAI
+            ? `인식 실패 — 온도계 숫자가 화면에 보이게 해 주세요.`
+            : `인식 실패 — 흰 바탕 위 검정 숫자가 선명한지 확인해 주세요.`;
           if (!isManualTest) hitCount = 0;
           if (isManualTest) addLog(`테스트 실패 (원본: "${raw || '없음'}")`);
         } else {
           currentTempEl.textContent = `${temp.toFixed(decimalChk.checked ? 0 : 1)}°C`;
           if (isManualTest) {
-            statusText.textContent = `테스트 인식: ${temp}°C`;
-            addLog(`테스트 인식: ${temp}°C (원본: "${raw}")`);
+            statusText.textContent = `${isAI ? 'AI 비전' : '테스트'} 인식: ${temp}°C`;
+            addLog(`${isAI ? 'AI' : '테스트'} 인식: ${temp}°C (원본: "${raw}")`);
           } else {
-            const [, needStr] = intervalSelect.value.split('|');
+            const ivSel = isAI ? aiIntervalSelect.value : intervalSelect.value;
+            const [, needStr] = ivSel.split('|');
             const need = Number(needStr);
             const target = parseFloat(targetInput.value);
             const mode = modeSelect.value;
@@ -919,13 +1062,14 @@
         }
       } catch (e) {
         statusText.textContent = '인식 오류: ' + e.message;
+        addLog('오류: ' + e.message);
       } finally {
         busy = false;
       }
     }
 
     setInterval(() => {
-      if (stream && !busy) capturePreprocessed();
+      if (stream && !busy && engineSelect.value !== 'gemini') capturePreprocessed();
     }, 260);
 
     onceBtn.addEventListener('click', () => scanOnce(true));
@@ -943,8 +1087,9 @@
       statusBadge.textContent = '감시 중';
       statusBadge.className = 'badge live';
       await requestWakeLock();
-      const [msStr] = intervalSelect.value.split('|');
-      addLog(`감시 시작 (목표 ${targetInput.value}°C ${modeSelect.value === 'gte' ? '이상' : '이하'})`);
+      const ivSel = engineSelect.value === 'gemini' ? aiIntervalSelect.value : intervalSelect.value;
+      const [msStr] = ivSel.split('|');
+      addLog(`감시 시작 (${engineSelect.value === 'gemini' ? 'AI 비전' : 'OCR'} · 목표 ${targetInput.value}°C ${modeSelect.value === 'gte' ? '이상' : '이하'})`);
       await scanOnce(false);
       timer = setInterval(() => scanOnce(false), Number(msStr));
     });
