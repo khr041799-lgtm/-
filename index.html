@@ -239,7 +239,7 @@
     <div class="cam-box">
       <video id="video" playsinline autoplay muted></video>
       <div id="roiGuide" class="roi-guide" style="width:62%; height:24%;"></div>
-      <div class="roi-label">회색 액정 안의 숫자만 맞춰 주세요</div>
+      <div class="roi-label">확대해서 회색 액정만 네모 안에 넣어 주세요</div>
     </div>
 
     <button id="alarmOffBtn" class="btn-alarm-off">🔕 알람 끄기</button>
@@ -318,6 +318,16 @@
       </label>
 
       <div class="slider-row">
+        <span class="name">카메라 확대</span>
+        <input id="zoomRange" type="range" min="1.0" max="4.0" step="0.1" value="1.0" />
+        <span id="zoomVal" class="val">1.0×</span>
+      </div>
+      <div class="slider-row">
+        <span class="name">기울기 보정</span>
+        <input id="tiltRange" type="range" min="-90" max="90" step="1" value="0" />
+        <span id="tiltVal" class="val">0°</span>
+      </div>
+      <div class="slider-row">
         <span class="name">네모 가로</span>
         <input id="roiW" type="range" min="25" max="92" value="62" />
         <span id="roiWVal" class="val">62%</span>
@@ -390,6 +400,10 @@
     const intervalSelect = document.getElementById('intervalSelect');
     const psmSelect = document.getElementById('psmSelect');
     const modelSelect = document.getElementById('modelSelect');
+    const zoomRange = document.getElementById('zoomRange');
+    const tiltRange = document.getElementById('tiltRange');
+    const zoomVal = document.getElementById('zoomVal');
+    const tiltVal = document.getElementById('tiltVal');
     const roiW = document.getElementById('roiW');
     const roiH = document.getElementById('roiH');
     const thresh = document.getElementById('thresh');
@@ -546,7 +560,15 @@
       roiWVal.textContent = `${roiW.value}%`;
       roiHVal.textContent = `${roiH.value}%`;
       threshVal.textContent = thresh.value;
+      const z = Number(zoomRange.value);
+      const t = Number(tiltRange.value);
+      zoomVal.textContent = `${z.toFixed(1)}×`;
+      tiltVal.textContent = `${t}°`;
+      video.style.transform = `scale(${z})`;
+      video.style.transformOrigin = 'center center';
     }
+    zoomRange.addEventListener('input', updateRoi);
+    tiltRange.addEventListener('input', updateRoi);
     roiW.addEventListener('input', updateRoi);
     roiH.addEventListener('input', updateRoi);
     thresh.addEventListener('input', updateRoi);
@@ -669,10 +691,10 @@
       const vh = video.videoHeight;
       if (!vw || !vh) return false;
 
-      // Read REAL rendered geometry of both video & roiGuide so crop always matches visually
-      const boxRect = video.getBoundingClientRect();
+      // Read REAL rendered geometry of both video & roiGuide (accounting for CSS zoom scale)
+      const camBox = video.parentElement.getBoundingClientRect();
       const guideRect = roiGuide.getBoundingClientRect();
-      const boxAspect = boxRect.width / boxRect.height;
+      const boxAspect = camBox.width / camBox.height;
       const vidAspect = vw / vh;
       let visW = vw, visH = vh, offX = 0, offY = 0;
       if (vidAspect > boxAspect) {
@@ -683,16 +705,24 @@
         offY = (vh - visH) / 2;
       }
 
-      const relX = (guideRect.left - boxRect.left) / boxRect.width;
-      const relY = (guideRect.top - boxRect.top) / boxRect.height;
-      const relW = guideRect.width / boxRect.width;
-      const relH = guideRect.height / boxRect.height;
-      const sx = Math.max(0, offX + visW * relX);
-      const sy = Math.max(0, offY + visH * relY);
-      const sw = Math.max(10, Math.min(vw - sx, visW * relW));
-      const sh = Math.max(10, Math.min(vh - sy, visH * relH));
+      const z = Math.max(1, Number(zoomRange.value) || 1);
+      const zoomedW = visW / z;
+      const zoomedH = visH / z;
+      const zOffX = offX + (visW - zoomedW) / 2;
+      const zOffY = offY + (visH - zoomedH) / 2;
 
-      // Preserve TRUE aspect ratio (never squish digits horizontally or vertically!)
+      const relX = (guideRect.left - camBox.left) / camBox.width;
+      const relY = (guideRect.top - camBox.top) / camBox.height;
+      const relW = guideRect.width / camBox.width;
+      const relH = guideRect.height / camBox.height;
+      const sx = Math.max(0, zOffX + zoomedW * relX);
+      const sy = Math.max(0, zOffY + zoomedH * relY);
+      const sw = Math.max(10, Math.min(vw - sx, zoomedW * relW));
+      const sh = Math.max(10, Math.min(vh - sy, zoomedH * relH));
+
+      // Combine 90-degree step button with fine tilt slider (-90° ~ +90°)
+      const totalRot = rotation + (Number(tiltRange.value) || 0);
+      const rad = totalRot * Math.PI / 180;
       const rotSwap = (rotation === 90 || rotation === 270);
       const cropAspect = rotSwap ? (sh / sw) : (sw / sh);
       const maxW = 420, maxH = 190;
@@ -716,10 +746,10 @@
       rawCanvas.height = ih;
 
       rawCtx.save();
-      rawCtx.fillStyle = '#808080';
+      rawCtx.fillStyle = '#c8c8c8';
       rawCtx.fillRect(0, 0, iw, ih);
       rawCtx.translate(iw / 2, ih / 2);
-      rawCtx.rotate(rotation * Math.PI / 180);
+      rawCtx.rotate(rad);
       if (rotSwap) {
         rawCtx.drawImage(video, sx, sy, sw, sh, -ih / 2, -iw / 2, ih, iw);
       } else {
@@ -794,15 +824,21 @@
     }
 
     function parseTemp(raw) {
-      const cleaned = raw.replace(/\s+/g, '').replace(/[^0-9.\-]/g, '');
-      if (!cleaned) return null;
+      const normalized = raw.replace(/[^0-9.\-\s]/g, ' ').trim();
+      if (!normalized) return null;
       if (decimalChk.checked) {
-        const m = cleaned.match(/-?\d+/);
+        const m = normalized.match(/-?\d{1,3}/);
         return m ? parseFloat(m[0]) : null;
       }
-      const m = cleaned.match(/-?\d+(\.\d+)?/);
-      if (!m) return null;
-      const val = parseFloat(m[0]);
+      // Prefer clean temperature pattern like 72.6 or -5.2 over garbage multi-digit runs
+      const decMatch = normalized.match(/-?\d{1,3}\.\d(?!\d)/);
+      if (decMatch) {
+        const val = parseFloat(decMatch[0]);
+        if (!Number.isNaN(val) && val >= -50 && val <= 350) return val;
+      }
+      const intMatch = normalized.match(/-?\d{1,3}/);
+      if (!intMatch) return null;
+      const val = parseFloat(intMatch[0]);
       if (Number.isNaN(val) || val < -50 || val > 350) return null;
       return val;
     }
