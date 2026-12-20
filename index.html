@@ -302,12 +302,14 @@
             </select>
           </label>
           <label class="field">
-            AI 확인 간격
+            AI 확인 간격 / 연속
             <select id="aiIntervalSelect">
-              <option value="5000|1">5초 · 1회 즉시</option>
-              <option value="10000|1" selected>10초 · 1회 즉시 (추천)</option>
-              <option value="15000|1">15초 · 1회 즉시</option>
-              <option value="30000|1">30초 · 1회 즉시</option>
+              <option value="5000|2">5초 · 2회 연속</option>
+              <option value="10000|2" selected>10초 · 2회 연속 (추천)</option>
+              <option value="10000|3">10초 · 3회 연속 (엄격)</option>
+              <option value="10000|1">10초 · 1회 즉시</option>
+              <option value="15000|2">15초 · 2회 연속</option>
+              <option value="30000|2">30초 · 2회 연속</option>
             </select>
           </label>
         </div>
@@ -322,6 +324,7 @@
             <option value="3">3회 연속</option>
             <option value="1">1회 즉시</option>
           </select>
+          <label style="width:100%;"><input id="autoOffChk" type="checkbox" checked /> 잘못 울려도 다음 정상 인식 시 알람 자동 끄기</label>
         </div>
       </div>
 
@@ -442,6 +445,7 @@
     const aiIntervalSelect = document.getElementById('aiIntervalSelect');
     const offAlertChk = document.getElementById('offAlertChk');
     const offMissSelect = document.getElementById('offMissSelect');
+    const autoOffChk = document.getElementById('autoOffChk');
     const statusBadge = document.getElementById('statusBadge');
     const currentTempEl = document.getElementById('currentTemp');
     const rawPill = document.getElementById('rawPill');
@@ -527,6 +531,7 @@
     let busy = false;
     let timer = null;
     let alarmTimer = null;
+    let alarmKind = ''; // 'target' | 'off' | ''
     let audioCtx = null;
     let wakeLock = null;
     let hitCount = 0;
@@ -610,8 +615,9 @@
       });
     }
 
-    function triggerAlarm(message, badgeText = '알람!') {
+    function triggerAlarm(message, badgeText = '알람!', kind = 'target') {
       if (alarmTimer) return;
+      alarmKind = kind;
       document.body.classList.add('alarm-on');
       statusBadge.textContent = badgeText;
       statusBadge.className = 'badge alarm';
@@ -626,8 +632,9 @@
       }, 850);
     }
 
-    function stopAlarm() {
+    function stopAlarm(reasonText = '') {
       if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+      alarmKind = '';
       alarmAudio.pause();
       document.body.classList.remove('alarm-on');
       currentTempEl.classList.remove('hit');
@@ -635,6 +642,7 @@
       missCount = 0;
       statusBadge.textContent = running ? '감시 중' : '대기 중';
       statusBadge.className = running ? 'badge live' : 'badge';
+      if (reasonText) addLog(reasonText);
     }
 
     alarmOffBtn.addEventListener('click', () => { stopAlarm(); addLog('알람 끔'); });
@@ -1057,7 +1065,7 @@
               addLog(`미인식 ${missCount}/${offNeed} (원본: "${raw || '없음'}")`);
               if (missCount >= offNeed) {
                 currentTempEl.textContent = 'OFF?';
-                triggerAlarm('온도계가 꺼졌거나 화면에서 안 보여요!', '꺼짐!');
+                triggerAlarm('온도계가 꺼졌거나 화면에서 안 보여요!', '꺼짐!', 'off');
               }
             } else {
               statusText.textContent = `인식 실패 — 온도계 숫자가 화면에 보이게 해 주세요.`;
@@ -1087,9 +1095,12 @@
               hitCount++;
               statusText.textContent = `조건 일치 ${hitCount}/${need}회`;
               addLog(`${temp}°C (일치 ${hitCount}/${need})`);
-              if (hitCount >= need) triggerAlarm(`목표 도달! (${temp}°C)`, '알람!');
+              if (hitCount >= need) triggerAlarm(`목표 도달! (${temp}°C)`, '알람!', 'target');
             } else {
               hitCount = 0;
+              if (alarmTimer && autoOffChk?.checked) {
+                stopAlarm(`✓ 정상 온도(${temp}°C) 다시 인식 → 알람 자동 해제`);
+              }
               statusText.textContent = `감시 중 · 목표 ${target}°C ${mode === 'gte' ? '이상' : '이하'}`;
               addLog(`${temp}°C`);
             }
