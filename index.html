@@ -499,6 +499,8 @@
       try { localStorage.setItem('temp_alarm_gemini_key', apiKeyInput.value.trim()); } catch (e) {}
     });
     geminiModelSelect.addEventListener('change', () => {
+      lastUsedModel = '';
+      deadModels.delete(geminiModelSelect.value);
       try { localStorage.setItem('temp_alarm_gemini_model', geminiModelSelect.value); } catch (e) {}
     });
 
@@ -1012,6 +1014,7 @@
       'gemini-2.0-flash'
     ];
     let lastUsedModel = '';
+    const deadModels = new Map(); // model -> expire timestamp (ms)
 
     async function callGeminiModel(key, model, base64Jpeg) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
@@ -1024,32 +1027,53 @@
         }],
         generationConfig: { temperature: 0, maxOutputTokens: 20 }
       };
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      if (!res.ok) {
-        let msg = `HTTP ${res.status}`;
-        try {
-          const err = await res.json();
-          if (err.error && err.error.message) msg = err.error.message;
-        } catch (e) {}
-        const e = new Error(msg);
-        e.status = res.status;
-        throw e;
+      const ctrl = new AbortController();
+      const timeoutId = setTimeout(() => ctrl.abort(), 7000);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: ctrl.signal
+        });
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try {
+            const err = await res.json();
+            if (err.error && err.error.message) msg = err.error.message;
+          } catch (e) {}
+          const e = new Error(msg);
+          e.status = res.status;
+          throw e;
+        }
+        const data = await res.json();
+        return (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          const e = new Error(`${model} 응답 시간 초과`);
+          e.status = 504;
+          throw e;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutId);
       }
-      const data = await res.json();
-      return (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
     }
 
     async function readTempWithGemini(base64Jpeg) {
       const key = apiKeyInput.value.trim();
       if (!key) throw new Error('Gemini API 키를 먼저 입력해 주세요.');
-      const preferred = geminiModelSelect.value;
-      const candidates = [preferred, ...GEMINI_FALLBACK_MODELS.filter(m => m !== preferred)];
+      const preferred = lastUsedModel || geminiModelSelect.value;
+      const now = Date.now();
+      const ordered = [preferred, ...GEMINI_FALLBACK_MODELS.filter(m => m !== preferred)];
+      const candidates = ordered.filter(m => (deadModels.get(m) || 0) <= now);
+      if (candidates.length === 0) {
+        deadModels.clear();
+        candidates.push(...ordered);
+      }
       let lastErr = null;
       for (const model of candidates) {
+        statusText.textContent = `AI 읽는 중 (${model})...`;
         try {
           const text = await callGeminiModel(key, model, base64Jpeg);
           if (lastUsedModel && lastUsedModel !== model) {
@@ -1059,9 +1083,15 @@
           return text;
         } catch (err) {
           lastErr = err;
-          // Auto-fallback on quota (429), busy/overloaded (503/500), or unavailable model (404)
-          const retryable = err.status === 429 || err.status === 503 || err.status === 500 || err.status === 404
-            || /quota|high demand|overloaded|no longer available|not found/i.test(err.message || '');
+          if (err.status === 429 || /quota/i.test(err.message || '')) {
+            deadModels.set(model, Date.now() + 10 * 60 * 1000); // skip quota-hit model for 10m
+          } else if (err.status === 404 || /no longer available|not found/i.test(err.message || '')) {
+            deadModels.set(model, Date.now() + 60 * 60 * 1000); // skip retired model for 1h
+          } else if (err.status === 503 || err.status === 504 || /high demand|overloaded/i.test(err.message || '')) {
+            deadModels.set(model, Date.now() + 2 * 60 * 1000); // skip busy model for 2m
+          }
+          const retryable = err.status === 429 || err.status === 503 || err.status === 504 || err.status === 500 || err.status === 404
+            || /quota|high demand|overloaded|no longer available|not found|시간 초과/i.test(err.message || '');
           if (!retryable) throw err;
         }
       }
