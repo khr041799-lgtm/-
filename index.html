@@ -296,10 +296,9 @@
           <label class="field">
             Gemini 모델
             <select id="geminiModelSelect">
-              <option value="gemini-3.5-flash-lite" selected>3.5 Flash Lite (추천·신규 키용)</option>
-              <option value="gemini-3.5-flash">3.5 Flash (고정확)</option>
-              <option value="gemini-2.5-flash-lite">2.5 Flash Lite (백업)</option>
-              <option value="gemini-2.0-flash-lite">2.0 Flash Lite (백업)</option>
+              <option value="gemini-3.8-flash" selected>3.8 Flash (최신·추천)</option>
+              <option value="gemini-3.5-flash">3.5 Flash (백업)</option>
+              <option value="gemini-3.5-flash-lite">3.5 Flash Lite (백업)</option>
             </select>
           </label>
           <label class="field">
@@ -488,11 +487,11 @@
       const savedKey = localStorage.getItem('temp_alarm_gemini_key');
       if (savedKey) apiKeyInput.value = savedKey;
       const savedModel = localStorage.getItem('temp_alarm_gemini_model');
-      if (savedModel && savedModel !== 'gemini-2.5-flash' && Array.from(geminiModelSelect.options).some(o => o.value === savedModel)) {
+      if (savedModel && savedModel !== 'gemini-2.5-flash' && savedModel !== 'gemini-3.5-flash-lite' && Array.from(geminiModelSelect.options).some(o => o.value === savedModel)) {
         geminiModelSelect.value = savedModel;
       } else {
-        geminiModelSelect.value = 'gemini-3.5-flash-lite';
-        localStorage.setItem('temp_alarm_gemini_model', 'gemini-3.5-flash-lite');
+        geminiModelSelect.value = 'gemini-3.8-flash';
+        localStorage.setItem('temp_alarm_gemini_model', 'gemini-3.8-flash');
       }
     } catch (e) {}
     apiKeyInput.addEventListener('input', () => {
@@ -1007,11 +1006,10 @@
     }
 
     const GEMINI_FALLBACK_MODELS = [
+      'gemini-3.8-flash',
       'gemini-3.5-flash',
       'gemini-3.5-flash-lite',
-      'gemini-2.5-flash-lite',
-      'gemini-2.0-flash-lite',
-      'gemini-2.0-flash'
+      'gemini-3.0-flash'
     ];
     let lastUsedModel = '';
     const deadModels = new Map(); // model -> expire timestamp (ms)
